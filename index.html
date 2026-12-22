@@ -924,14 +924,25 @@ const diasDesde=(d,ate)=>d?Math.round((Date.parse(ate)-Date.parse(d))/864e5):0;
 
 /* desativado: entidade desativada aqui, ou processo/obra/cliente desativado na PROCESSO K ou na MODIFICA (DB.config.inativosExternos) */
 function pendInativo(p){const e=entidadePor(p.entidade,p.nif);if(e&&e.inativa)return true;const x=DB.config.inativosExternos||{};const nif=normNIF(p.nif);
- return!!((nif&&(x.nifs||[]).includes(nif))||(p.numero&&(x.numeros||[]).some(d=>numNorm(d.numero)===numNorm(p.numero)&&(!d.nif||!nif||normNIF(d.nif)===nif)))||(p.ref&&(x.refs||[]).map(r=>String(r).toUpperCase()).includes(String(p.ref).toUpperCase()))||(p.docId&&(x.docIds||[]).includes(p.docId)));}
+ const daEmp=o=>typeof o!=='object'||!o.titular||!p.titular||o.titular===p.titular;const val=o=>typeof o==='object'?(o.nif||o.ref||o.numero):o;
+ return!!((nif&&(x.nifs||[]).some(o=>daEmp(o)&&normNIF(val(o))===nif))||(p.numero&&(x.numeros||[]).some(d=>daEmp(d)&&numNorm(d.numero)===numNorm(p.numero)&&(!d.nif||!nif||normNIF(d.nif)===nif)))||
+  (p.ref&&(x.refs||[]).some(o=>daEmp(o)&&String(val(o)).toUpperCase()===String(p.ref).toUpperCase()))||(p.docId&&(x.docIds||[]).includes(p.docId)));}
 /* o que está desativado na PROCESSO K (processos_partilhados.json: clientes[].ativo, processos[].ativo, documentosInativos[]) */
 const PK_PARTILHADO='PROCESSOS/_APLICAÇÃO GESTÃO DE PROCESSOS/Dados/processos_partilhados.json';
-function inativosDePK(j){const nao=v=>String(v||'Sim').toLowerCase()==='não'||v===false;
- return{nifs:(j.clientes||[]).filter(c=>nao(c.ativo)&&c.nif).map(c=>normNIF(c.nif)),refs:(j.processos||[]).filter(p=>nao(p.ativo)).map(p=>p.numero),
-  numeros:(j.documentosInativos||[]).map(d=>({numero:d.numero,nif:normNIF(d.nif)})),lidoEm:new Date().toISOString(),origem:'PROCESSO K'};}
-async function lerInativosExternos(){try{const a=await arquivo(false);if(!a)return;const j=JSON.parse(await(await lerBlobDe(a,PK_PARTILHADO)).text());
- const n=inativosDePK(j);const antes=JSON.stringify(DB.config.inativosExternos||{}).replace(/"lidoEm":"[^"]*"/,'');DB.config.inativosExternos=n;
+const MOD_DADOS='OBRAS MODIFICA/_APLICAÇÃO GESTÃO DE OBRAS/Dados/dados.json';
+const naoAtivo=v=>String(v==null?'Sim':v).toLowerCase()==='não'||v===false;
+function inativosDePK(j){const t='PK';
+ return{nifs:(j.clientes||[]).filter(c=>naoAtivo(c.ativo)&&c.nif).map(c=>({nif:normNIF(c.nif),titular:t})),refs:(j.processos||[]).filter(p=>naoAtivo(p.ativo)).map(p=>({ref:p.numero,titular:t})),
+  numeros:(j.documentosInativos||[]).map(d=>({numero:d.numero,nif:normNIF(d.nif),titular:t}))};}
+/* MODIFICA (v8.13): lê o dados.json dela, só leitura — entidades[].ativo, clientesSaft{nif}.ativo, obras[].ativo, emitidos[].ativo */
+function inativosDeModifica(j){const t='MODIFICA';const obrasIn=(j.obras||[]).filter(o=>naoAtivo(o.ativo));const idsObra=new Set(obrasIn.map(o=>o.id));
+ const nifs=[...(j.entidades||[]).filter(e=>naoAtivo(e.ativo)&&e.nif).map(e=>normNIF(e.nif)),...Object.entries(j.clientesSaft||{}).filter(([k,c])=>c&&naoAtivo(c.ativo)).map(([k,c])=>normNIF(c.nif||k))].filter(Boolean);
+ return{nifs:[...new Set(nifs)].map(n=>({nif:n,titular:t})),refs:obrasIn.map(o=>({ref:o.codigo,titular:t})).concat(obrasIn.filter(o=>o.refPK).map(o=>({ref:o.refPK,titular:t}))),
+  numeros:(j.emitidos||[]).filter(d=>naoAtivo(d.ativo)||idsObra.has(d.obraId)).map(d=>({numero:d.numero,nif:normNIF(d.clienteId),titular:t}))};}
+function juntarInativos(...l){const r={nifs:[],refs:[],numeros:[],docIds:[]};for(const x of l)if(x)for(const k of Object.keys(r))r[k]=r[k].concat(x[k]||[]);return r;}
+async function lerInativosExternos(){try{const a=await arquivo(false);if(!a)return;const ler=async c=>{try{return JSON.parse(await(await lerBlobDe(a,c)).text());}catch(e){return null;}};
+ const pk=await ler(PK_PARTILHADO),md=await ler(MOD_DADOS);if(!pk&&!md)return;
+ const n=juntarInativos(pk&&inativosDePK(pk),md&&inativosDeModifica(md));const antes=JSON.stringify(DB.config.inativosExternos||{}).replace(/"lidoEm":"[^"]*"/,'');DB.config.inativosExternos=n;
  if(antes!==JSON.stringify(n).replace(/"lidoEm":"[^"]*"/,'')){persistir();render();}}catch(e){}}
 /* ---------- entidades (o NIF é a chave comum com o Arquivo, a MODIFICA e a PK) ---------- */
 const idEntidade=e=>e.nif?'nif:'+e.nif:e.id;
