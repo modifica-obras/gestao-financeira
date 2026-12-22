@@ -1,0 +1,28 @@
+{
+ "name": "Gestão Financeira — PROCESSO K · MODIFICA",
+ "short_name": "Gestão Financeira",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#faf9f5",
+ "theme_color": "#46556f",
+ "lang": "pt-PT",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
