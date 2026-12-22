@@ -1600,8 +1600,11 @@ async function pdfVistaPat(m){const F=vistaPat();const b=await gerarMapaPDF(m,F)
 function formEntidadesPat(){const P=patr();const ops=[['','— por atribuir —'],...Object.entries(TIT_PAT)];
  const lin=P.contas.slice().sort((a,b)=>(a.ordem||0)-(b.ordem||0)).map(c=>{const t=titPat(c);const prop=c.titular==null;
   return`<tr class="${t?'':'inat'}"><td>${esc(c.nome)}<br><small>${esc(c.grupo||'')} · ${esc((TIPOS_PAT[c.tipo]||TIPOS_PAT.outro)[0])}</small></td><td><select data-id="${c.id}">${ops.map(([k,l])=>`<option value="${k}" ${k===t?'selected':''}>${esc(l)}</option>`).join('')}</select>${prop&&t?' <small class="orig">proposta</small>':''}${!t?' <small class="neg">por atribuir</small>':''}</td></tr>`;}).join('');
- modal({titulo:'Entidade de cada conta',largura:720,textoOk:'Guardar entidades',campos:[{k:'l',tipo:'html',larg:true,html:`<p class="sub">A entidade (PROCESSO K, MODIFICA ou Pessoal) é a dona da conta e serve para ver o mapa de cada uma em separado. Não depende do tipo de conta nem do grupo.</p><div class="rolar" style="max-height:60vh"><table class="t">${lin}</table></div>`}],
+ modal({titulo:'Entidade de cada conta',largura:720,textoOk:'Guardar entidades',campos:[{k:'l',tipo:'html',larg:true,html:`<p class="sub">A entidade (PROCESSO K, MODIFICA ou Pessoal) é a dona da conta e serve para ver o mapa de cada uma em separado. Não depende do tipo de conta nem do grupo.</p>${grpsEntPat(P,ops)}<div class="rolar" style="max-height:60vh"><table class="t">${lin}</table></div>`}],
   aoGuardar:(v,f)=>{f.querySelectorAll('select[data-id]').forEach(s=>{const c=P.contas.find(x=>x.id===s.dataset.id);if(c)c.titular=s.value;});}});}
+function grpsEntPat(P,ops){const gs=[...new Set(P.contas.map(c=>c.grupo||''))];
+ return`<div class="sub" style="margin:6px 0 10px">Atribuir de uma vez a um grupo inteiro: ${gs.map(g=>`<span style="white-space:nowrap">${esc(g||'(sem grupo)')} <select onchange="entGrupoPat(this,${esc(JSON.stringify(g))})"><option value="*">…</option>${ops.map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('')}</select></span>`).join(' · ')}</div>`;}
+function entGrupoPat(sel,g){if(sel.value==='*')return;const P=patr();P.contas.filter(c=>(c.grupo||'')===g).forEach(c=>{const s=document.querySelector(`#ov select[data-id="${c.id}"]`);if(s)s.value=sel.value;});}
 
 /* =========================================================
    Comprovativos de pagamento (transferências) que entram pela
