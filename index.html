@@ -346,7 +346,8 @@ function exportarPartilhado(){return{formato:'financeiro-partilhado',versao:1,or
  contas:DB.contas.map(c=>({id:c.id,nome:c.nome,titular:c.titular,tipo:c.tipo})),
  movimentos:DB.movimentos.map(m=>({id:m.id,data:m.data,valor:m.valor,origem:m.origem||null,destino:m.destino||null,titular:m.titular,entidade:m.entidade||'',nif:m.nif||'',numeroDoc:m.numeroDoc||'',descritivo:m.descritivo||'',meio:m.meio||'',estado:m.estado||'P',docIds:m.docIds||[],liquida:m.liquida||[],ficheiros:(m.docs||[]).filter(d=>/^arq:/.test(d.ficheiro)).map(d=>'PK_MODIFICA/'+d.ficheiro.slice(4))})),
  documentos:DB.pendentes.filter(p=>p.docId).map(p=>{const s=situacao(p);return{docId:p.docId,estado:s.estado,total:p.total,pago:s.pago,emFalta:s.emFalta,liquidadoEm:s.liquidadoEm||null,movimentoIds:s.movimentoIds};}),
- entidades:DB.entidades.map(e=>{const s=saldoEntidade(e);return{id:idEntidade(e),nome:e.nome,nif:e.nif||'',papel:e.papel||'',empresa:EMP_NOME[e.empresa]||'',aReceber:s.aReceber,aPagar:s.aPagar};}),
+ entidades:DB.entidades.map(e=>{const s=saldoEntidade(e);return{id:idEntidade(e),nome:e.nome,nif:e.nif||'',papel:e.papel||'',empresa:EMP_NOME[e.empresa]||'',ativo:e.inativa?'Não':'Sim',inativoEm:e.inativoEm||'',aReceber:s.aReceber,aPagar:s.aPagar};}),
+ documentosInativos:DB.pendentes.filter(p=>p.excluido||(entidadePor(p.entidade,p.nif)||{}).inativa).map(p=>{const e=entidadePor(p.entidade,p.nif);const porEnt=!p.excluido;return{docId:p.docId||null,numero:p.numero||'',tipo:p.tipoDoc||'',data:p.data||'',total:p.total,nif:normNIF(p.nif),inativoEm:porEnt?(e.inativoEm||''):(p.excluidoEm||''),motivo:porEnt?'cliente':'documento'};}),
  fechos:DB.fechos.filter(f=>!f.reaberto).map(f=>({conta:f.contaId,mes:f.mes,saldoFinal:f.saldoFinal,pdf:f.pdf&&/^arq:/.test(f.pdf.ficheiro)?'PK_MODIFICA/'+f.pdf.ficheiro.slice(4):null}))};}
 
 /* ---------- pastas e ficheiros (raiz = PK_MODIFICA) ---------- */
@@ -418,6 +419,7 @@ async function escolherPasta(){let h;try{h=await window.showDirectoryPicker({id:
  arqHandle=h;modo='pasta';ultimoBackup=null;await idb.put('kv','arqHandle',h);await idb.put('kv','modo','pasta');await gravarAgora();arrancar();}
 async function usarLocal(){modo='local';await idb.put('kv','modo','local');const t=await idb.get('kv','dados');DB=normalizar(t?JSON.parse(t):null);await gravarAgora();arrancar();}
 function arrancar(){render();estadoGrav(ultimoEstado||'Dados carregados');if(DB.config.fechoAutomatico)fechosAutomaticos().then(n=>{if(n)render();});
+ if(modo==='pasta')lerInativosExternos();
  if(modo==='pasta')lerIndiceArquivo(false).then(r=>{if(r&&(r.novos||r.liquidados||r.alterados)){render();aviso(resumoLeitura(r));}}).catch(e=>console.warn(e));}
 
 /* ---------- navegação ---------- */
@@ -922,7 +924,15 @@ const diasDesde=(d,ate)=>d?Math.round((Date.parse(ate)-Date.parse(d))/864e5):0;
 
 /* desativado: entidade desativada aqui, ou processo/obra/cliente desativado na PROCESSO K ou na MODIFICA (DB.config.inativosExternos) */
 function pendInativo(p){const e=entidadePor(p.entidade,p.nif);if(e&&e.inativa)return true;const x=DB.config.inativosExternos||{};const nif=normNIF(p.nif);
- return!!((nif&&(x.nifs||[]).includes(nif))||(p.ref&&(x.refs||[]).map(r=>String(r).toUpperCase()).includes(String(p.ref).toUpperCase()))||(p.docId&&(x.docIds||[]).includes(p.docId)));}
+ return!!((nif&&(x.nifs||[]).includes(nif))||(p.numero&&(x.numeros||[]).some(d=>numNorm(d.numero)===numNorm(p.numero)&&(!d.nif||!nif||normNIF(d.nif)===nif)))||(p.ref&&(x.refs||[]).map(r=>String(r).toUpperCase()).includes(String(p.ref).toUpperCase()))||(p.docId&&(x.docIds||[]).includes(p.docId)));}
+/* o que está desativado na PROCESSO K (processos_partilhados.json: clientes[].ativo, processos[].ativo, documentosInativos[]) */
+const PK_PARTILHADO='PROCESSOS/_APLICAÇÃO GESTÃO DE PROCESSOS/Dados/processos_partilhados.json';
+function inativosDePK(j){const nao=v=>String(v||'Sim').toLowerCase()==='não'||v===false;
+ return{nifs:(j.clientes||[]).filter(c=>nao(c.ativo)&&c.nif).map(c=>normNIF(c.nif)),refs:(j.processos||[]).filter(p=>nao(p.ativo)).map(p=>p.numero),
+  numeros:(j.documentosInativos||[]).map(d=>({numero:d.numero,nif:normNIF(d.nif)})),lidoEm:new Date().toISOString(),origem:'PROCESSO K'};}
+async function lerInativosExternos(){try{const a=await arquivo(false);if(!a)return;const j=JSON.parse(await(await lerBlobDe(a,PK_PARTILHADO)).text());
+ const n=inativosDePK(j);const antes=JSON.stringify(DB.config.inativosExternos||{}).replace(/"lidoEm":"[^"]*"/,'');DB.config.inativosExternos=n;
+ if(antes!==JSON.stringify(n).replace(/"lidoEm":"[^"]*"/,'')){persistir();render();}}catch(e){}}
 /* ---------- entidades (o NIF é a chave comum com o Arquivo, a MODIFICA e a PK) ---------- */
 const idEntidade=e=>e.nif?'nif:'+e.nif:e.id;
 function garantirEntidade(nome,nif,papel,titular){nif=normNIF(nif);if(!nome&&!nif)return null;let e=entidadePor(nome,nif);let nova=false;
@@ -1031,7 +1041,7 @@ function formPendente(arg){arg=arg||{};const p=arg.id?DB.pendentes.find(x=>x.id=
    const anular=v.anuladoSel==='sim';delete v.anuladoSel;v.nif=normNIF(v.nif);
    const x=p||{id:uid(),origem:'manual',criadoEm:new Date().toISOString(),docs:[],docId:''};
    if(anular&&!x.anulado){if(!confirm('Anular este documento? Deixa de contar como dívida e o Arquivo passa o ficheiro para Liquidados\\Anulados. Pode desfazer mais tarde.'))return false;x.anuladoEm=hoje();}
-   if(!anular)x.anuladoEm='';x.anulado=anular;
+   if(!anular)x.anuladoEm='';x.anulado=anular;if(v.excluido&&!x.excluido)x.excluidoEm=hoje();if(!v.excluido)x.excluidoEm='';
    Object.assign(x,v);if(p&&p.origem==='arquivo')x.editadoAqui=true;if(!p)DB.pendentes.push(x);
    garantirEntidade(x.entidade,x.nif,x.papel,x.titular);
    if(files.length){const f0=await comprimirFoto(files[0]);const ext=(/\.(\w+)$/.exec(f0.name)||[,'jpg'])[1].toLowerCase();const hh=new Date().toTimeString().slice(0,8).replace(/:/g,'');
@@ -1101,7 +1111,7 @@ function formEntidade(id){const e=id?DB.entidades.find(x=>x.id===id):null;
  modal({titulo:e?'Entidade':'Nova entidade',valores:e?{...e,inativaSel:e.inativa?'sim':''}:{papel:'fornecedor',empresa:''},campos:[{k:'nome',label:'Nome',req:1,larg:1},{k:'nif',label:'NIF'},{k:'papel',label:'Papel',tipo:'select',opcoes:PAPEIS},
   {k:'inativaSel',label:'Estado',tipo:'select',opcoes:[['','Ativa'],['sim','Desativada (sai do painel de bordo, não se apaga)']]},{k:'empresa',label:'Empresa',tipo:'select',opcoes:[['','Várias / indiferente'],...Object.entries(TITULARES)]},{k:'categoria',label:'Classificação habitual',tipo:'select',opcoes:['',...DB.config.catSaida,...DB.config.catEntrada]}],
   apagar:e&&!pendDaEnt(e).length?()=>{DB.entidades=DB.entidades.filter(x=>x.id!==e.id);}:null,
-  aoGuardar:v=>{v.inativa=v.inativaSel==='sim';delete v.inativaSel;v.nif=normNIF(v.nif);const outra=v.nif&&DB.entidades.find(x=>x.nif===v.nif&&x!==e);if(outra){alert('Já existe uma entidade com este NIF: '+outra.nome);return false;}
+  aoGuardar:v=>{v.inativa=v.inativaSel==='sim';delete v.inativaSel;v.inativoEm=v.inativa?((e&&e.inativoEm)||hoje()):'';v.nif=normNIF(v.nif);const outra=v.nif&&DB.entidades.find(x=>x.nif===v.nif&&x!==e);if(outra){alert('Já existe uma entidade com este NIF: '+outra.nome);return false;}
    if(e){const antes={nome:e.nome,nif:e.nif};DB.pendentes.forEach(p=>{if(mesmaEnt(p,antes.nome,antes.nif)){p.entidade=v.nome;if(v.nif)p.nif=v.nif;}});Object.assign(e,v);}else DB.entidades.push({id:uid(),...v});}});}
 
 /* ---------- vista: painel de bordo ---------- */
