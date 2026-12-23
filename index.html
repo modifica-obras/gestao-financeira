@@ -1090,7 +1090,7 @@ function importarIndiceArquivo(j){const r={novos:0,alterados:0,ligados:0,entidad
   if(m&&sentidoMov(m)===p.sentido&&!(m.liquida||[]).some(l=>l.pendId===p.id)){const v=r2(Math.min(livreMov(m),emFaltaSem(p,m.id)));if(v>0.005){m.liquida=(m.liquida||[]).concat([{pendId:p.id,valor:v}]);r.liquidados++;}}
   else if(!m&&d.pagamento)pagoArquivo(d,p,r);
   if(d.pagamento&&d.pagamento.meio==='debito'&&d.pagamento.estado!=='pago'&&!p.editadoAqui&&!p.debito){const pr=debitoProposto(p.entidade,p.nif,p.vencimento,p.data);const cid=d.pagamento.contaId||(pr&&pr.contaId)||'';if(cid){p.debito={contaId:cid,dataPrevista:d.pagamento.dataPrevista||d.pagamento.data||(pr&&pr.dataPrevista)||p.vencimento||''};aprenderDebito(p);r.debitos=(r.debitos||0)+1;}}}
- r.liquidados+=liquidarAutoTodos();return r;}
+ r.liquidados+=liquidarAutoTodos();r.alterados+=contabOficialArquivo(j);return r;}
 async function lerBlobArquivo(cam){const p=partesCam(cam);if(normTxt(p[0])==='pk_modifica'){const a=await arquivo(true);if(!a)throw new Error('Sem acesso à pasta PK_MODIFICA.');return await lerBlobDe(a,p.slice(1).join('/'));}
  const h=await permLeitura(arqDigHandle||await idb.get('kv','arqDigHandle'),true);if(!h)throw new Error('Sem acesso à pasta ARQUIVO DIGITAL (escolha-a em Configurações).');arqDigHandle=h;return await lerFicheiroArquivo(h,cam);}
 
@@ -2087,6 +2087,13 @@ function docsContab(t,mes){const c=dbContab();const out=[];const fim=ultimoDia(m
 const somaContab=l=>r2(l.filter(x=>!x.folha).reduce((s,x)=>s+x.valor,0));
 /* só COMPRAS e VENDAS têm total: em BANCOS e CAIXA misturam-se entradas, saídas e transferências */
 const temTotal=cl=>cl==='COMPRAS'||cl==='VENDAS';
+
+/* Arquivo Digital: contabilidadeOficial false = fora da Contabilidade. Uma escolha feita aqui (mesmo "automática") prevalece. */
+function contabOficialArquivo(j){let n=0;for(const d of j.documentos||[]){if(!d||!d.id)continue;const fora=d.contabilidadeOficial===false;
+ for(const x of DB.pendentes.filter(p=>p.docId===d.id).concat(DB.movimentos.filter(m=>m.origemDoc===d.id))){
+  if(fora&&x.classeContab===undefined){x.classeContab='NAO';x.contabDoArquivo=true;n++;}
+  else if(!fora&&x.contabDoArquivo&&x.classeContab==='NAO'){delete x.classeContab;delete x.contabDoArquivo;n++;}}}
+ return n;}
 
 /* ---------- entrega e listagem do mês ---------- */
 const ultimaEntrega=(t,mes)=>dbContab().entregas.filter(e=>e.titular===t&&e.mes===mes).pop();
