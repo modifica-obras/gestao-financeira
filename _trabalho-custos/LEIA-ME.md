@@ -13,4 +13,8 @@ Gestão Financeira 1.42 (e variante pessoal), MODIFICA 8.32, PROCESSO K 1.29, Ar
 Modelo de dados (só acrescenta): `despesa.foraObra:[{k:'gerais'|'fixos'|'extra',pct,valor}]`; `porValidar` em arquivo_partilhado.json; `mapaCustos` na Gestão Financeira.
 Regras: só despesas validadas entram nos custos; o que falta para 100 % fica "por classificar".
 
-Por testar: impressão e exportação do mapa, mapa na variante pessoal, despesa da MODIFICA repartida com custos da empresa até gravar, ecrãs novos no telemóvel.
+Testado a 30/12/2026 (`testes/teste_em_falta.py`): impressão, exportação, variante pessoal, telemóvel e despesa da MODIFICA repartida até gravar. Extratos: `extratos_inventados.py` cria ficheiros inventados para o teste_extratos.py.
+Correções feitas depois do `aplicar.py`, diretamente no index.html (não estão no script; passar também para `src/`):
+- Gestão Financeira (e variante pessoal): as novidades e o "Marcar todos como vistos" respeitam as entidades escolhidas; mão de obra sem cor de fatura. Já estão em `modulos/34_custos_obra.js`.
+- MODIFICA, 05_entrada.js e base.html: "Destino do que não é de obra" passou para baixo do quadro da repartição; `.afet>*{min-width:0}` para o valor caber na janela.
+Por testar: leitura do SAF-T na PROCESSO K (precisa de um ficheiro verdadeiro; o código dessa parte não mudou).
