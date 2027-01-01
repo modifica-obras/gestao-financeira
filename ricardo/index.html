@@ -7081,7 +7081,11 @@ const NAVG=(()=>{
  const obs=new MutationObserver(vigiar);
  obs.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
  const desenhar=render;
- render=function(){if(fechada)return;desenhar.apply(this,arguments);registar();barra();};
+ /* menu mais comprido do que a janela: rola dentro da barra; ao redesenhar fica onde estava, com a página aberta à vista */
+ render=function(){if(fechada)return;const m0=$('.layout>aside'),y=m0?m0.scrollTop:0;desenhar.apply(this,arguments);registar();barra();
+  const m=$('.layout>aside');if(!m)return;m.scrollTop=y;
+  const on=m.querySelector('nav a.on');if(!on)return;const r=on.getBoundingClientRect(),c=m.getBoundingClientRect(),pe=m.querySelector('.mrodape'),b=c.bottom-(pe&&getComputedStyle(pe).position==='sticky'?pe.offsetHeight:0);
+  if(r.top<c.top)m.scrollTop+=r.top-c.top-40;else if(r.bottom>b)m.scrollTop+=r.bottom-b+40;};
 
  /* versão nova publicada: ao abrir, atualiza sozinha; com a aplicação já aberta, mostra um aviso.
     (Sem isto, o Edge / telemóvel podia continuar dias na versão antiga.) */
@@ -7106,6 +7110,7 @@ const NAVG=(()=>{
 a.lig,span.lig{color:#6d28d9!important;text-decoration:underline;text-decoration-style:solid;text-underline-offset:3px;cursor:pointer}
 .lig-doc{color:#5b21b6!important;background:#f1e9fe!important;border:1px dashed #7c3aed!important;border-radius:6px;text-decoration:none;cursor:pointer}
 a.lig-doc,span.lig-doc{display:inline-block;padding:0 6px}a.lig-doc:hover,button.lig-doc:hover{background:#e4d5fd!important;text-decoration:underline}
+.layout>aside{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff55 transparent}.layout>aside>*{flex-shrink:0}
 aside .fmenu{display:none}
 @media(max-width:760px){.mrodape{position:sticky;bottom:0;border-top:1px solid #ffffff33;padding:4px 0}
 aside .fmenu{display:block;width:calc(100% - 28px);font:inherit;font-weight:600;margin:6px 14px;padding:8px 12px;border-radius:8px;border:1px solid #ffffff55;background:transparent;color:#fff;cursor:pointer}
